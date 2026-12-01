@@ -958,7 +958,6 @@ function drawSlip(sl){
   ctx.fillStyle=C.mute; ctx.font=`24px ${FONT}`;
   const notes=[];
   if(sl.otDesc) notes.push((sl.role==='PT'?'工時：':'加班：')+sl.otDesc);
-  notes.push(`勞保投保薪資 ${sl.lSal?sl.lSal.toLocaleString():'未投保'}；健保投保金額 ${sl.hSal?sl.hSal.toLocaleString():'未投保'}${sl.dep?`（含眷屬 ${sl.dep} 人）`:''}。`);
   notes.push('如有疑問請洽店長。');
   notes.flatMap(n=>wrap(ctx,n,W-P*2)).forEach(l=>{ ctx.fillText(l,P,y); y+=34; });
   const out=document.createElement('canvas'); out.width=W; out.height=Math.ceil(y+P-20);
