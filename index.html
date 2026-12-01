@@ -112,7 +112,7 @@
       <button class="tile" onclick="openTool('cost')"><span class="ic">📷</span>進貨登記</button>
       <button class="tile" onclick="openTool('order')"><span class="ic">🛒</span>叫貨系統</button>
       <button class="tile" id="reportBtn" onclick="sendReport()"><span class="ic">📊</span>業績匯報<span class="st" id="reportSt">傳送到 Discord</span></button>
-      <button class="tile" id="payrollBtn" hidden onclick="location.href='payroll.html'"><span class="ic">🧾</span>薪資計算<span class="st">PT 薪資・正職加班</span></button>
+      <button class="tile" id="payrollBtn" hidden onclick="location.href='payroll.html?v='+Date.now()"><span class="ic">🧾</span>薪資計算<span class="st">PT 薪資・正職加班</span></button>
       <button class="tile" id="analysisBtn" hidden onclick="openAnalysis()"><span class="ic">📈</span>營運分析<span class="st">報表・AI 解讀</span></button>
     </div>
 
