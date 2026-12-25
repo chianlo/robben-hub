@@ -139,7 +139,7 @@ dialog::backdrop{background:rgba(43,27,14,.45)}
 </form></dialog>
 <dialog id="set"><form method="dialog" class="dlg" id="setForm">
   <h3>計算規則</h3>
-  <div class="field"><label>時薪（元）</label><input name="wage" type="number" inputmode="numeric" min="0"></div>
+  <div class="field"><label>預設時薪（元）：正職加班費用這個；PT 沒有另外設定時也用這個</label><input name="wage" type="number" inputmode="numeric" min="0"></div>
   <div class="field"><label>正職員工（用逗號分開）</label><input name="fullTime"></div>
   <div class="field"><label>PT 員工</label><input name="partTime"></div>
   <div class="field"><label>不計薪（例如老闆本人）</label><input name="skip"></div>
@@ -346,7 +346,8 @@ function compute(punches, S, overrides={}){
   for(const [n,list] of Object.entries(out.pt)){
     const inc=list.filter(r=>r.include);
     const h=inc.reduce((a,r)=>a+r.hours,0), raw=inc.reduce((a,r)=>a+r.minutes,0);
-    sum.pt.push({name:n, days:new Set(inc.map(r=>r.date)).size, rawMin:raw, hours:h, pay:Math.round(h*S.wage), known:list[0].known});
+    const rate=rateOf(n);
+    sum.pt.push({name:n, days:new Set(inc.map(r=>r.date)).size, rawMin:raw, hours:h, rate, pay:Math.round(h*rate), known:list[0].known});
   }
   out.sum=sum; return out;
 }
@@ -430,12 +431,12 @@ function render(){
     h+=`<h2>需要你確認<small>${R.notes.length} 項</small></h2><ul class="notes">${R.notes.map(n=>`<li class="${n.level}">${esc(n.text)}</li>`).join('')}</ul>`;
   }
   // PT
-  h+=`<h2>PT 薪資<small>時薪 ${S.wage}</small></h2>`;
+  h+=`<h2>PT 薪資<small>各人時薪可在「員工薪資設定」調整</small></h2>`;
   if(!R.sum.pt.length) h+=`<p class="rule">這個月沒有 PT 打卡紀錄。</p>`;
   for(const s of R.sum.pt){
     const list=R.pt[s.name];
     h+=`<details class="person"><summary><div class="who"><b>${esc(s.name)}</b>${s.known?'':'<span class="tag">未設定身分</span>'}
-      <div>${s.days} 天・實際 ${fmtDur(s.rawMin)}・計薪 ${hrs(s.hours)}</div></div><div class="amt">${money(s.pay)}</div></summary><div class="days">`;
+      <div>${s.days} 天・實際 ${fmtDur(s.rawMin)}・計薪 ${hrs(s.hours)} × 時薪 ${s.rate}</div></div><div class="amt">${money(s.pay)}</div></summary><div class="days">`;
     for(const r of list){
       h+=`<div class="day${r.single?' flag':''}"><span class="d">${r.date.slice(5).replace('-','/')}</span>
         <span class="t">${timeText(r,true)}</span>
@@ -559,8 +560,8 @@ function renderRule(){
 // ===== 輸出 =====
 function copySummary(){
   const [y,m]=R.month.split('-');
-  const L=[`${y}年${+m}月 薪資摘要（時薪 ${S.wage}）`,'','【PT 薪資】'];
-  R.sum.pt.forEach(s=>L.push(`${s.name}：${s.hours} 小時 ${money(s.pay)}`));
+  const L=[`${y}年${+m}月 薪資摘要`,'','【PT 薪資】'];
+  R.sum.pt.forEach(s=>L.push(`${s.name}：${s.hours} 小時 × ${s.rate} ＝ ${money(s.pay)}`));
   L.push('','【正職加班費】');
   R.sum.ft.forEach(s=>L.push(`${s.name}：早班 ${s.earlyDays} 次、晚退 ${s.lateDays} 次，${s.hours} 小時 ${money(s.otPay)}`+(s.satDays?`；週六加班 ${s.satDays} 天 ${s.satHours} 小時（時薪 ${S.satRate}）${money(s.satPay)}；小計 ${money(s.pay)}`:'')));
   const t=R.sum.pt.concat(R.sum.ft).reduce((a,x)=>a+x.pay,0);
@@ -583,8 +584,8 @@ function exportXlsx(){
   sum.push(['','合計','','','','','','','','',R.sum.pt.concat(R.sum.ft).reduce((a,x)=>a+x.pay,0)]);
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(sum),'薪資總表');
   const orig=r=>r.origStart==null&&r.origEnd==null?'':(r.origStart===r.origEnd||r.origStart==null||r.origEnd==null?v2t(r.origStart??r.origEnd):v2t(r.origStart)+'~'+v2t(r.origEnd));
-  const pt=[['姓名','日期','打卡時間','計算用上班','計算用下班','計算時長(分)','計薪時數','是否計入','金額','備註']];
-  Object.values(R.pt).flat().forEach(r=>pt.push([r.name,r.date,orig(r),fmtMin(r.start??r.end),fmtMin(r.end??r.start),r.minutes||0,r.hours,r.include?'計入':'不計',r.include?Math.round(r.hours*S.wage):0,[r.status,r.timeEdited?'手動修改時間':'',r.hoursEdited?'手動指定時數':''].filter(Boolean).join('、')]));
+  const pt=[['姓名','日期','打卡時間','計算用上班','計算用下班','計算時長(分)','計薪時數','時薪','是否計入','金額','備註']];
+  Object.values(R.pt).flat().forEach(r=>pt.push([r.name,r.date,orig(r),fmtMin(r.start??r.end),fmtMin(r.end??r.start),r.minutes||0,r.hours,rateOf(r.name),r.include?'計入':'不計',r.include?Math.round(r.hours*rateOf(r.name)):0,[r.status,r.timeEdited?'手動修改時間':'',r.hoursEdited?'手動指定時數':''].filter(Boolean).join('、')]));
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(pt),'PT明細');
   const ft=[['姓名','日期','打卡時間','計算用上班','計算用下班','早班','晚退','加班時數','加班費','週六加班時數','週六加班費','勞基法休息日加班費','金額','備註']];
   Object.values(R.ft).flat().forEach(r=>ft.push([r.name,r.date,orig(r),fmtMin(r.start??r.end),fmtMin(r.end??r.start),r.early?'✓':'',r.late?'✓':'',r.otHours,Math.round(r.otHours*S.wage),r.sat?r.satHours:'',r.sat?r.satPay:'',r.sat&&r.satLegal?r.satLegal:'',Math.round(r.otHours*S.wage)+(r.satPay||0),[r.single?'單筆打卡':'',r.status,r.timeEdited?'手動修改時間':'',r.hoursEdited?'手動指定時數':'',(overrides[r.id]&&['early','late','sat'].some(k=>k in overrides[r.id]))?'手動調整加班':''].filter(Boolean).join('、')]));
@@ -626,7 +627,7 @@ function chartRows(){
       desc:x.earn.filter(e=>e[1]).map(e=>`${e[0]} ${e[1].toLocaleString()}`).join('＋')+(x.deduct?'；'+x.ded.filter(d=>d[1]).map(d=>`${d[0].replace('代收','')} ${d[1].toLocaleString()}`).join('、')+' 代扣':'')})).sort((a,b)=>b.pay-a.pay);
   }
   const rows=[];
-  R.sum.pt.forEach(s=>rows.push({name:s.name, role:'PT', pay:s.pay, desc:`${s.days} 天・${s.hours} 小時 × ${S.wage}`}));
+  R.sum.pt.forEach(s=>rows.push({name:s.name, role:'PT', pay:s.pay, desc:`${s.days} 天・${s.hours} 小時 × ${s.rate}`}));
   R.sum.ft.forEach(s=>{
     const parts=[];
     if(s.earlyDays||s.lateDays) parts.push(`早班 ${s.earlyDays} 次、晚退 ${s.lateDays} 次（${s.hours} 小時 × ${S.wage}）`);
@@ -657,7 +658,7 @@ function drawReport(){
   const descW=W-P*2-200-180, detail=rows.map(r=>wrap(ctx,r.desc,descW));
   const notes=[];
   if(st.add||st.edit||st.del) notes.push(`手動調整：新增 ${st.add} 筆、修改 ${st.edit} 筆、刪除 ${st.del} 筆（詳見 Excel 備註欄）`);
-  notes.push(`計算規則：時薪 ${S.wage}；正職 ${S.earlyCutoff} 前上班算早班、${S.lateAfter} 後下班算晚退，各加 ${S.earlyHours} 小時${S.satOn?`；週六加班時薪 ${S.satRate}`:''}。`);
+  notes.push(`計算規則：PT 依各人時薪；正職加班時薪 ${S.wage}；正職 ${S.earlyCutoff} 前上班算早班、${S.lateAfter} 後下班算晚退，各加 ${S.earlyHours} 小時${S.satOn?`；週六加班時薪 ${S.satRate}`:''}。`);
   const noteLines=notes.flatMap(n=>wrap(ctx,n,W-P*2));
   const barH=104*rows.length, tableH=74+detail.reduce((a,l)=>a+Math.max(1,l.length)*36+28,0);
   const H=P+40+70+40+150+70+34+60+barH+60+tableH+80+noteLines.length*36+80+P;
@@ -756,6 +757,7 @@ function loadJ(k,d){ try{ const v=JSON.parse(localStorage.getItem(k)||'null'); r
 function saveJ(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} if(typeof pushLater==='function'){ if(k===STAFFKEY) pushLater('staff',v); if(k===MONKEY) pushLater('monthly',v); } }
 let staff=loadJ(STAFFKEY,{}), monthly=loadJ(MONKEY,{});
 const num=v=>{ const n=+String(v??'').replace(/,/g,''); return isFinite(n)?n:0; };
+function rateOf(n){ const r=num((staff||{})[n]?.rate); return r>0 ? r : S.wage; }
 function staffOf(n,isFT){ return {base:0, attend:0, allow:0, laborOn:true, laborSal:'', healthOn:isFT, healthSal:'', dep:0, ...(staff[n]||{})}; }
 function monOf(n){ return {include:true, attendOk:true, addAmt:0, addNote:'', dedAmt:0, dedNote:'', ...((monthly[R.month]||{})[n]||{})}; }
 function payrollNames(){
@@ -787,7 +789,7 @@ function computeSlips(){
     const ded=[['代收勞保費',lSal?laborFee(lSal):0],['代收健保費',hSal?healthFee(hSal,st.dep):0]];
     if(num(mo.dedAmt)) ded.push([mo.dedNote?`其他扣款（${mo.dedNote}）`:'其他扣款',num(mo.dedAmt)]);
     const er={labor:lSal?laborEr(lSal):0, health:hSal?healthEr(hSal):0, pension:st.pensionOn!==false&&pay>0?pensionEr(pay):0};
-    slips.push(mkSlip(n,'PT',earn,ded,{er,lSal,hSal,dep:st.dep,mo,days:sum?sum.days:0,otDesc:sum?`${sum.days} 天・${sum.hours} 小時 × ${S.wage}`:'',configured:true}));
+    slips.push(mkSlip(n,'PT',earn,ded,{er,lSal,hSal,dep:st.dep,mo,days:sum?sum.days:0,otDesc:sum?`${sum.days} 天・${sum.hours} 小時 × 時薪 ${sum.rate}`:'',configured:true}));
   }
   return slips.filter(x=>x.mo.include);
 }
@@ -889,6 +891,7 @@ function openStaff(){
   const {ftN,ptN}=payrollNames();
   const row=(n,isFT)=>{ const st=staffOf(n,isFT), a=esc(n);
     return `<div class="staff" data-staff="${a}"><h4>${a}<small>${isFT?'正職':'PT'}</small></h4>
+      ${isFT?'':`<div class="field"><label>時薪（元）</label><input data-k="rate" type="number" inputmode="numeric" min="0" placeholder="空白＝預設 ${S.wage}" value="${num(st.rate)||''}"></div>`}
       ${isFT?`<div class="row3">
         <div class="field"><label>本薪</label><input data-k="base" type="number" inputmode="numeric" value="${num(st.base)||''}"></div>
         <div class="field"><label>全勤獎金</label><input data-k="attend" type="number" inputmode="numeric" value="${num(st.attend)||''}"></div>
